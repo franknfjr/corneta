@@ -231,12 +231,35 @@
   const GANHO_POR_SEGUNDO = 0.65; // de fraco a máximo em cerca de 1,2 s
   const QUEDA_POR_SEGUNDO = 3;
   const FOLEGO_MS = 500;          // pausa que ainda conta como o mesmo sopro: a força não cai
+  const NOTA_MINIMA_MS = 190;     // batida curta ainda soa esse tanto: na captura a tecla ficava ~100 ms segura a cada 250 ms e a nota saía picotada
   const SILENCIO_MS = 120;        // depois disso sem som, a nota nova não precisa cortar a anterior
 
   const $ = id => document.getElementById(id);
   const limitar = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  const estado = { forca: 0, nota: 0, soando: false, inicio: 0, fim: -1e9, tubo: 'sib', volume: 0.75 };
+  const estado = { forca: 0, nota: 0, soando: false, inicio: 0, golpe: 0, soltaEm: 0, fim: -1e9, tubo: 'sib', volume: 0.75 };
+
+  /* ---------- Captura ----------
+     Com ?captura no endereço, grava cada tecla/toque cru, cada decisão do instrumento e o
+     volume que saiu de fato a cada quadro, e manda para /captura. Serve para comparar o que
+     foi apertado com o que soou. Sem ?captura não faz nada. */
+  const CAPTURA = new URLSearchParams(location.search).has('captura');
+  const fila = [];
+  const registrar = CAPTURA
+    ? (tipo, dados) => fila.push(Object.assign({ t: +performance.now().toFixed(1), tipo }, dados))
+    : () => {};
+  if (CAPTURA) {
+    setInterval(() => {
+      if (!fila.length) return;
+      const corpo = fila.splice(0).map(x => JSON.stringify(x)).join('\n') + '\n';
+      fetch('/captura', { method: 'POST', body: corpo, keepalive: true }).catch(() => {});
+    }, 500);
+    for (const tipo of ['keydown', 'keyup'])
+      window.addEventListener(tipo, e => registrar(tipo, { code: e.code, repeat: e.repeat }), true);
+    for (const tipo of ['pointerdown', 'pointerup', 'pointercancel'])
+      window.addEventListener(tipo, e => registrar(tipo, { id: e.pointerId, alvo: (e.target.closest && e.target.closest('.tecla') || {}).id || (e.target.closest && e.target.closest('.tecla') || { dataset: {} }).dataset.nota }), true);
+    window.addEventListener('blur', () => registrar('blur', {}), true);
+  }
 
   /* ---------- Som ---------- */
   let som = null;
@@ -316,9 +339,11 @@
     graves.connect(mestre); ar.connect(mestre);
     graves.connect(eco).connect(quantoEco).connect(mestre);
     mestre.connect(limitador).connect(ctx.destination);
+    let medidor = null;
+    if (CAPTURA) { medidor = ctx.createAnalyser(); medidor.fftSize = 512; mestre.connect(medidor); }
 
     osc.start(); lfo.start(); ruido.start(); tremor.start();
-    return { ctx, osc, brilho1, brilho2, nota, lingua, ar, vibrato, mestre, trocaAte: 0 };
+    return { ctx, osc, brilho1, brilho2, nota, lingua, ar, vibrato, mestre, medidor, trocaAte: 0 };
   }
 
   function ligarSom() {
@@ -338,7 +363,7 @@
     if (agora >= som.trocaAte) ir(som.osc.frequency, f, 0.03); // a troca de nota é marcada em articular()
     ir(som.brilho1.frequency, limitar(f * (1.3 + 8.5 * Math.pow(p, 1.4)), 200, 9000), 0.025);
     ir(som.brilho2.frequency, limitar(f * (2.5 + 13 * Math.pow(p, 1.4)), 300, 12000), 0.025);
-    ir(som.nota.gain, estado.soando ? 0.06 + 0.6 * p : 0, estado.soando ? 0.012 : 0.03);
+    ir(som.nota.gain, estado.soando ? 0.06 + 0.6 * p : 0, estado.soando ? 0.012 : 0.045);
     ir(som.ar.gain, estado.soando ? 0.004 + 0.008 * p : 0, 0.02);
     const longa = estado.soando && agora - estado.inicio > 700;
     ir(som.vibrato.gain, longa ? 7 : 0, longa ? 0.35 : 0.03);
@@ -352,6 +377,7 @@
      outra e, forte, a emenda aparecia. */
   const LIGADURA = 0.3;
   function articular(fundo) {
+    registrar('articular', { fundo, nota: estado.nota, ctx: som ? som.ctx.state : 'sem som' });
     if (!som) return;
     const t = som.ctx.currentTime, g = som.lingua.gain, f = som.osc.frequency, d = som.osc.detune;
     const desce = fundo === null ? 0 : 0.005;
@@ -385,6 +411,7 @@
     ultimo = agora;
     const semFolego = !estado.soando && agora - estado.fim > FOLEGO_MS;
     estado.forca = limitar(estado.forca + dt * (estado.soando ? GANHO_POR_SEGUNDO : semFolego ? -QUEDA_POR_SEGUNDO : 0), 0, 1);
+    if (estado.soltaEm && agora >= estado.soltaEm && !apertadas.length) decidir();
     atualizarSom(agora);
   }
 
@@ -406,8 +433,8 @@
     if (apertadas.some(a => a.origem === origem)) return;
     ligarSom();
     simular();
-    if (estado.soando) {
-      estado.inicio = performance.now();
+    if (estado.soando && !estado.soltaEm) {
+      estado.inicio = estado.golpe = performance.now();
       articular(0);
     }
     apertadas.push({ origem, nota: estado.nota, lingua: true });
@@ -437,20 +464,29 @@
   function decidir() {
     const agora = performance.now(), atual = apertadas[apertadas.length - 1];
     if (!atual) {
-      if (estado.soando) estado.fim = agora;
-      estado.soando = false;
-    } else if (!estado.soando) {
+      if (estado.soando && agora - estado.golpe < NOTA_MINIMA_MS) {
+        estado.soltaEm = estado.golpe + NOTA_MINIMA_MS; // segue soando até completar a nota mínima
+      } else {
+        if (estado.soando) estado.fim = agora;
+        estado.soando = false;
+        estado.soltaEm = 0;
+      }
+    } else if (!estado.soando || estado.soltaEm) {
+      // nota nova; se a anterior ainda soa (ou acabou de parar), a língua corta antes
+      const cortar = estado.soando || agora - estado.fim <= SILENCIO_MS;
       estado.nota = atual.nota;
       estado.soando = true;
+      estado.soltaEm = 0;
       estado.forca = Math.max(FORCA_INICIAL, estado.forca); // mesmo sopro: não recomeça do fraco
-      estado.inicio = agora;
-      articular(agora - estado.fim > SILENCIO_MS ? null : 0);
+      estado.inicio = estado.golpe = agora;
+      articular(cortar ? 0 : null);
     } else if (estado.nota !== atual.nota) {
       estado.nota = atual.nota; // ligado: mantém a força que já tinha
       estado.inicio = agora;
       articular(LIGADURA);
     }
     atualizarSom(agora);
+    registrar('decidir', { soando: estado.soando, nota: estado.nota, forca: +estado.forca.toFixed(2), seguras: apertadas.map(a => a.origem) });
     teclas.forEach((b, i) => b.classList.toggle('apertada', apertadas.some(a => !a.lingua && a.nota === i)));
     $('lingua').classList.toggle('apertada', apertadas.some(a => a.lingua));
   }
@@ -523,7 +559,15 @@
     $('corpo').setAttribute('transform', `translate(0 ${treme.toFixed(2)})`);
   }
 
-  function quadro(agora) { simular(); desenhar(agora); requestAnimationFrame(quadro); }
+  const amostra = new Float32Array(512);
+  function medir() {
+    if (!som || !som.medidor) return;
+    som.medidor.getFloatTimeDomainData(amostra);
+    let soma = 0;
+    for (let i = 0; i < amostra.length; i++) soma += amostra[i] * amostra[i];
+    registrar('som', { rms: +Math.sqrt(soma / amostra.length).toFixed(4), lingua: +som.lingua.gain.value.toFixed(2), soando: estado.soando });
+  }
+  function quadro(agora) { simular(); desenhar(agora); if (CAPTURA) medir(); requestAnimationFrame(quadro); }
 
   /* ---------- Teclado ---------- */
   const NOTA_DA_TECLA = {};
