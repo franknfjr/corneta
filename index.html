@@ -231,12 +231,12 @@
   const GANHO_POR_SEGUNDO = 0.65; // de fraco a máximo em cerca de 1,2 s
   const QUEDA_POR_SEGUNDO = 3;
   const FOLEGO_MS = 500;          // pausa que ainda conta como o mesmo sopro: a força não cai
-  const GOLPE_MS = 40;            // corte do som no golpe de língua
+  const SILENCIO_MS = 120;        // depois disso sem som, a nota nova não precisa cortar a anterior
 
   const $ = id => document.getElementById(id);
   const limitar = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  const estado = { forca: 0, nota: 0, soando: false, inicio: 0, fim: -1e9, calaAte: 0, tubo: 'sib', volume: 0.75 };
+  const estado = { forca: 0, nota: 0, soando: false, inicio: 0, fim: -1e9, tubo: 'sib', volume: 0.75 };
 
   /* ---------- Som ---------- */
   let som = null;
@@ -262,13 +262,14 @@
     const brilho1 = filtro('lowpass', 500, 0.6);
     const brilho2 = filtro('lowpass', 900, 0.5);
     const nota = ganho(0);
-    osc.connect(brilho1).connect(brilho2).connect(nota);
+    const lingua = ganho(1); // corte curto que separa uma nota da outra
+    osc.connect(brilho1).connect(brilho2).connect(nota).connect(lingua);
 
     // Ressonâncias da campana.
     const corpo = filtro('peaking', 1150, 0.9, 6);
     const metal = filtro('peaking', 2500, 1.2, 4);
     const graves = filtro('highpass', 140, 0.7);
-    nota.connect(corpo).connect(metal).connect(graves);
+    lingua.connect(corpo).connect(metal).connect(graves);
 
     // Ar: chiado do sopro.
     const taxa = ctx.sampleRate;
@@ -317,7 +318,7 @@
     mestre.connect(limitador).connect(ctx.destination);
 
     osc.start(); lfo.start(); ruido.start(); tremor.start();
-    return { ctx, osc, brilho1, brilho2, nota, ar, vibrato, mestre };
+    return { ctx, osc, brilho1, brilho2, nota, lingua, ar, vibrato, mestre, trocaAte: 0 };
   }
 
   function ligarSom() {
@@ -334,26 +335,47 @@
     if (!som) return;
     const t = som.ctx.currentTime, f = frequencia(), p = estado.forca;
     const ir = (param, valor, tau) => param.setTargetAtTime(valor, t, tau);
-    ir(som.osc.frequency, f, 0.008);
+    if (agora >= som.trocaAte) ir(som.osc.frequency, f, 0.03); // a troca de nota é marcada em articular()
     ir(som.brilho1.frequency, limitar(f * (1.3 + 8.5 * Math.pow(p, 1.4)), 200, 9000), 0.025);
     ir(som.brilho2.frequency, limitar(f * (2.5 + 13 * Math.pow(p, 1.4)), 300, 12000), 0.025);
-    const calado = agora < estado.calaAte, aberto = estado.soando && !calado;
-    ir(som.nota.gain, aberto ? 0.06 + 0.6 * p : 0, aberto ? 0.012 : calado ? 0.008 : 0.03);
+    ir(som.nota.gain, estado.soando ? 0.06 + 0.6 * p : 0, estado.soando ? 0.012 : 0.03);
     ir(som.ar.gain, estado.soando ? 0.004 + 0.008 * p : 0, 0.02);
     const longa = estado.soando && agora - estado.inicio > 700;
     ir(som.vibrato.gain, longa ? 7 : 0, longa ? 0.35 : 0.03);
     ir(som.mestre.gain, estado.volume * estado.volume, 0.02);
   }
 
-  // Ataque da língua: a nota começa um pouco baixa e encaixa.
-  function ataque(atraso = 0) {
+  /* Articulação, marcada direto no relógio do áudio para não depender do quadro da tela.
+     fundo = quanto de som sobra no corte: 0 é golpe de língua, LIGADURA é troca de nota
+     com o som ligado, null é nota que sai do silêncio (sem corte, sem atraso).
+     A nota troca de uma vez no fundo do corte: sem isso o som escorregava de uma para a
+     outra e, forte, a emenda aparecia. */
+  const LIGADURA = 0.3;
+  function articular(fundo) {
     if (!som) return;
-    const t = som.ctx.currentTime, d = som.osc.detune, f = som.osc.frequency;
-    d.cancelScheduledValues(t);
-    d.setValueAtTime(-60, t + atraso);
-    d.setTargetAtTime(0, t + atraso, 0.018);
+    const t = som.ctx.currentTime, g = som.lingua.gain, f = som.osc.frequency, d = som.osc.detune;
+    const desce = fundo === null ? 0 : 0.005;
+    g.cancelScheduledValues(t);
+    if (fundo === null) {
+      g.setValueAtTime(1, t);
+    } else {
+      const parado = fundo ? 0.003 : 0.007, sobe = fundo ? 0.012 : 0.010;
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(fundo, t + desce);
+      g.setValueAtTime(fundo, t + desce + parado);
+      g.linearRampToValueAtTime(1, t + desce + parado + sobe);
+    }
     f.cancelScheduledValues(t);
-    f.setValueAtTime(frequencia(), t);
+    f.setValueAtTime(f.value, t);
+    f.setValueAtTime(frequencia(), t + desce);
+    som.trocaAte = performance.now() + desce * 1000 + 4;
+    d.cancelScheduledValues(t);
+    if (fundo !== LIGADURA) { // língua: a nota começa um pouco baixa e encaixa
+      d.setValueAtTime(-45, t + desce);
+      d.setTargetAtTime(0, t + desce, 0.015);
+    } else {
+      d.setTargetAtTime(0, t, 0.01);
+    }
   }
 
   /* ---------- Força ---------- */
@@ -385,10 +407,8 @@
     ligarSom();
     simular();
     if (estado.soando) {
-      const agora = performance.now();
-      estado.calaAte = agora + GOLPE_MS;
-      estado.inicio = agora;
-      ataque(GOLPE_MS / 1000);
+      estado.inicio = performance.now();
+      articular(0);
     }
     apertadas.push({ origem, nota: estado.nota, lingua: true });
     decidir();
@@ -424,10 +444,11 @@
       estado.soando = true;
       estado.forca = Math.max(FORCA_INICIAL, estado.forca); // mesmo sopro: não recomeça do fraco
       estado.inicio = agora;
-      ataque();
+      articular(agora - estado.fim > SILENCIO_MS ? null : 0);
     } else if (estado.nota !== atual.nota) {
       estado.nota = atual.nota; // ligado: mantém a força que já tinha
       estado.inicio = agora;
+      articular(LIGADURA);
     }
     atualizarSom(agora);
     teclas.forEach((b, i) => b.classList.toggle('apertada', apertadas.some(a => !a.lingua && a.nota === i)));
