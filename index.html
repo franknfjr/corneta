@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corneta e clarim</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --veludo: #5f1220;
+    --veludo-fundo: #470b17;
+    --linha: #96495a;
+    --texto: #fbeedb;
+    --texto-2: #e6bfb9;
+    --latao: #f0bd55;
+    --latao-escuro: #8a5516;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background: var(--veludo);
+    color: var(--texto);
+    font-family: Bahnschrift, "DIN Alternate", "Avenir Next", "Segoe UI", Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.4;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Ajustes */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 32px;
+    padding: 14px 28px;
+    background: var(--veludo-fundo);
+  }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 auto 0 0; }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+  legend { float: left; padding: 0; font-size: 14px; color: var(--texto-2); }
+  .opcoes { display: flex; border: 1px solid var(--linha); border-radius: 6px; overflow: hidden; }
+  .opcoes label { position: relative; cursor: pointer; }
+  .opcoes input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .opcoes span { display: block; padding: 7px 12px; font-size: 14px; white-space: nowrap; }
+  .opcoes label + label span { border-left: 1px solid var(--linha); }
+  .opcoes label:hover span { background: var(--veludo); }
+  .opcoes input:checked + span { background: var(--latao); color: #33070f; }
+  .opcoes input:focus-visible + span { outline: 2px solid var(--texto); outline-offset: -3px; }
+  .volume { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--texto-2); }
+  .volume input { width: 110px; accent-color: var(--latao); }
+  .volume input:focus-visible { outline: 2px solid var(--texto); outline-offset: 3px; }
+
+  /* Palco */
+  main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 20px 24px 24px;
+  }
+  .instrumento { display: flex; flex-direction: column; align-items: center; width: 100%; }
+  #corneta { width: min(100%, 720px, 105vh); height: auto; display: block; }
+  #ondas path { fill: none; stroke: var(--latao); stroke-width: 5; stroke-linecap: round; opacity: 0; }
+  #ar { fill: none; stroke: #fffbe9; stroke-width: 5; opacity: 0; }
+  #nome { font-size: clamp(40px, 9vh, 72px); font-weight: 600; line-height: 1.1; margin: 8px 0 0; color: var(--texto-2); }
+  #nome.soando { color: var(--latao); }
+  #estado { margin: 2px 0 0; font-size: 17px; text-align: center; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+
+  /* Pauta em cima, teclas embaixo, nas mesmas sete colunas */
+  .notas { --g: clamp(7px, 1.35vh, 11px); --vao: clamp(5px, 1vw, 12px); width: 100%; }
+  .pauta, .teclas { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--vao); }
+  .pauta { position: relative; height: calc(var(--g) * 16.6); margin-bottom: 8px; }
+  .linha { position: absolute; left: 0; right: 0; height: 1px; background: #c98f94; }
+  .casa { position: relative; }
+  .casa i { position: absolute; left: 50%; display: block; }
+  .suplementar { width: calc(var(--g) * 4); height: 1px; margin-left: calc(var(--g) * -2); background: #c98f94; }
+  .cabeca {
+    width: calc(var(--g) * 2.3); height: calc(var(--g) * 1.7);
+    margin-left: calc(var(--g) * -1.15); margin-bottom: calc(var(--g) * -.85);
+    border: 2px solid var(--texto); border-radius: 50%;
+    background: var(--veludo); transform: rotate(-18deg);
+  }
+  .casa.tocando .cabeca { background: var(--latao); border-color: var(--latao); }
+
+  .teclas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding-bottom: 6px; }
+  .tecla {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font: inherit;
+    line-height: 1.15;
+    height: clamp(88px, 17vh, 132px);
+    padding: 4px 2px;
+    color: #33070f;
+    background: var(--texto);
+    border: 0;
+    border-radius: 8px;
+    box-shadow: 0 6px 0 #b98d83;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .tecla b { position: relative; font-size: 26px; font-weight: 600; }
+  .tecla span { position: relative; font-size: 15px; min-height: 2.3em; display: flex; align-items: center; text-align: center; }
+  .tecla .forca { position: absolute; inset: 0; background: var(--latao); transform: scaleY(0); transform-origin: bottom; }
+  .tecla.apertada { transform: translateY(4px); box-shadow: 0 2px 0 #b98d83; }
+  .dica { margin: 12px 0 0; font-size: 15px; color: var(--texto-2); text-align: center; text-wrap: balance; }
+
+  @media (max-width: 660px) {
+    header { padding: 12px 16px; gap: 10px 20px; }
+    main { padding: 16px 12px; justify-content: flex-start; }
+    .tecla span { font-size: 13px; }
+  }
+  @media (max-width: 480px) {
+    h1, legend { width: 100%; }
+    .opcoes span { padding: 7px 9px; }
+  }
+  @media (max-height: 620px) and (min-width: 481px) {
+    header { padding-top: 8px; padding-bottom: 8px; justify-content: space-between; }
+    h1 { display: none; }
+    main { gap: 6px; padding-top: 10px; padding-bottom: 10px; }
+    .tecla { height: 84px; }
+    #corneta { width: min(100%, 72vh); }
+    .dica { margin-top: 6px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Corneta e clarim</h1>
+  <fieldset>
+    <legend>Instrumento</legend>
+    <div class="opcoes">
+      <label><input type="radio" name="afinacao" value="sib" checked><span>Corneta Si♭</span></label>
+      <label><input type="radio" name="afinacao" value="sol"><span>Corneta Sol</span></label>
+      <label><input type="radio" name="afinacao" value="mib"><span>Clarim Mi♭</span></label>
+    </div>
+  </fieldset>
+  <label class="volume">Volume <input id="volume" type="range" min="0" max="100" value="75"></label>
+</header>
+
+<main>
+  <section class="instrumento" aria-label="Instrumento">
+    <svg id="corneta" viewBox="50 80 900 220" role="img" aria-label="Corneta de latão">
+      <defs>
+        <linearGradient id="gCampana" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#8a5516"/>
+          <stop offset=".22" stop-color="#e3a63c"/>
+          <stop offset=".36" stop-color="#fff0b8"/>
+          <stop offset=".5" stop-color="#e6ac43"/>
+          <stop offset=".8" stop-color="#b87522"/>
+          <stop offset="1" stop-color="#6e410f"/>
+        </linearGradient>
+      </defs>
+      <g id="corpo">
+        <g fill="none" stroke-linecap="butt">
+          <path d="M116 150H500A60 60 0 0 1 500 270H240A40 40 0 0 1 240 190H480" stroke="#6e410f" stroke-width="21"/>
+          <path d="M116 150H500A60 60 0 0 1 500 270H240A40 40 0 0 1 240 190H480" stroke="#d29331" stroke-width="16"/>
+          <path d="M116 150H500A60 60 0 0 1 500 270H240A40 40 0 0 1 240 190H480" stroke="#f3cb70" stroke-width="7" transform="translate(0 -2.5)"/>
+          <path d="M116 150H500A60 60 0 0 1 500 270H240A40 40 0 0 1 240 190H480" stroke="#fff3c9" stroke-width="2" transform="translate(0 -4)"/>
+        </g>
+        <path d="M470 179.500L640 177C745 174 805 160 850 112V268C805 220 745 206 640 203L470 200.500Z" fill="url(#gCampana)" stroke="#6e410f" stroke-width="2"/>
+        <ellipse cx="850" cy="190" rx="13" ry="79" fill="#e3a63c" stroke="#6e410f" stroke-width="2"/>
+        <ellipse cx="852" cy="190" rx="8" ry="70" fill="#5b340b"/>
+        <g fill="url(#gCampana)" stroke="#6e410f" stroke-width="1.500">
+          <rect x="462" y="176" width="16" height="28" rx="3"/>
+          <rect x="488" y="136" width="14" height="28" rx="3"/>
+          <rect x="488" y="256" width="14" height="28" rx="3"/>
+          <rect x="238" y="256" width="14" height="28" rx="3"/>
+          <rect x="238" y="176" width="14" height="28" rx="3"/>
+          <rect x="112" y="137" width="20" height="26" rx="3"/>
+          <path d="M70 134C90 135 90 144 113 145V155C90 156 90 165 70 166Z"/>
+          <rect x="62" y="129" width="10" height="42" rx="4"/>
+        </g>
+        <path id="ar" d="M80 150H500A60 60 0 0 1 500 270H240A40 40 0 0 1 240 190H846"/>
+      </g>
+      <g id="ondas">
+        <path d="M876 160Q888 190 876 220"/>
+        <path d="M896 145Q914 190 896 235"/>
+        <path d="M916 130Q940 190 916 250"/>
+      </g>
+    </svg>
+    <p id="nome">Dó grave</p>
+    <p id="estado"></p>
+  </section>
+
+  <section class="notas" aria-label="Notas">
+    <div class="pauta" id="pauta" aria-hidden="true"></div>
+    <div class="teclas" id="teclas"></div>
+    <p class="dica">Cada tecla é uma nota. Toque curto sai fraco; segure para ir ganhando força.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Instrumento ----------
+     Corneta não tem pistos: só toca a série harmônica do tubo.
+     n = número do harmônico, grau = posição na pauta contando do Dó central. */
+  const NOTAS = [
+    { nome: 'Dó grave',  n: 2, grau: 0,  tecla: 'A' },
+    { nome: 'Sol',       n: 3, grau: 4,  tecla: 'S' },
+    { nome: 'Dó',        n: 4, grau: 7,  tecla: 'D' },
+    { nome: 'Mi',        n: 5, grau: 9,  tecla: 'F' },
+    { nome: 'Sol agudo', n: 6, grau: 11, tecla: 'G' },
+    { nome: 'Si♭',       n: 7, grau: 13, tecla: 'H' },
+    { nome: 'Dó agudo',  n: 8, grau: 14, tecla: 'J' }
+  ];
+  // Frequência fundamental do tubo (harmônico 1), em Hz.
+  const FUNDAMENTAL = { sib: 116.54, sol: 98.00, mib: 77.78 };
+  const NOMES_REAIS = ['Dó', 'Dó♯', 'Ré', 'Mi♭', 'Mi', 'Fá', 'Fá♯', 'Sol', 'Lá♭', 'Lá', 'Si♭', 'Si'];
+
+  const FORCA_INICIAL = 0.2;      // força no instante em que a tecla desce
+  const GANHO_POR_SEGUNDO = 0.65; // de fraco a máximo em cerca de 1,2 s
+  const QUEDA_POR_SEGUNDO = 6;
+
+  const $ = id => document.getElementById(id);
+  const limitar = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  const estado = { forca: 0, nota: 0, soando: false, inicio: 0, tubo: 'sib', volume: 0.75 };
+
+  /* ---------- Som ---------- */
+  let som = null;
+
+  function criarSom() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    const ctx = new Ctx({ latencyHint: 'interactive' });
+    const ganho = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+    const filtro = (type, freq, q, db) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type; f.frequency.value = freq; f.Q.value = q;
+      if (db !== undefined) f.gain.value = db;
+      return f;
+    };
+
+    // Onda rica em harmônicos; o brilho é controlado pelos filtros conforme a força.
+    const N = 48, real = new Float32Array(N), imag = new Float32Array(N);
+    for (let k = 1; k < N; k++) real[k] = Math.pow(k, -0.65);
+    const osc = ctx.createOscillator();
+    osc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+
+    const brilho1 = filtro('lowpass', 500, 0.6);
+    const brilho2 = filtro('lowpass', 900, 0.5);
+    const nota = ganho(0);
+    osc.connect(brilho1).connect(brilho2).connect(nota);
+
+    // Ressonâncias da campana.
+    const corpo = filtro('peaking', 1150, 0.9, 6);
+    const metal = filtro('peaking', 2500, 1.2, 4);
+    const graves = filtro('highpass', 140, 0.7);
+    nota.connect(corpo).connect(metal).connect(graves);
+
+    // Ar: chiado do sopro.
+    const taxa = ctx.sampleRate;
+    const bufRuido = ctx.createBuffer(1, taxa * 2, taxa);
+    const r = bufRuido.getChannelData(0);
+    for (let i = 0; i < r.length; i++) r[i] = Math.random() * 2 - 1;
+    const ruido = ctx.createBufferSource();
+    ruido.buffer = bufRuido; ruido.loop = true;
+    const corAr = filtro('bandpass', 1900, 0.7);
+    const ar = ganho(0);
+    ruido.connect(corAr).connect(ar);
+
+    // Pequena instabilidade humana na afinação e vibrato em notas longas.
+    const bufTremor = ctx.createBuffer(1, taxa * 4, taxa);
+    const t = bufTremor.getChannelData(0), passo = Math.floor(taxa / 11);
+    let a = 0, b = Math.random() * 2 - 1;
+    for (let i = 0; i < t.length; i++) {
+      const f = (i % passo) / passo;
+      if (i && i % passo === 0) { a = b; b = i + passo >= t.length ? 0 : Math.random() * 2 - 1; }
+      t[i] = a + (b - a) * f * f * (3 - 2 * f);
+    }
+    const tremor = ctx.createBufferSource();
+    tremor.buffer = bufTremor; tremor.loop = true;
+    tremor.connect(ganho(5)).connect(osc.detune);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5.3;
+    const vibrato = ganho(0);
+    lfo.connect(vibrato).connect(osc.detune);
+
+    // Reverberação de pátio, gerada aqui mesmo.
+    const dur = Math.floor(taxa * 1.5);
+    const ir = ctx.createBuffer(2, dur, taxa);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < dur; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dur, 3.2);
+    }
+    const eco = ctx.createConvolver(); eco.buffer = ir;
+    const quantoEco = ganho(0.16);
+
+    const mestre = ganho(0);
+    const limitador = ctx.createDynamicsCompressor();
+    limitador.threshold.value = -10; limitador.knee.value = 8;
+    limitador.ratio.value = 12; limitador.attack.value = 0.003; limitador.release.value = 0.15;
+    graves.connect(mestre); ar.connect(mestre);
+    graves.connect(eco).connect(quantoEco).connect(mestre);
+    mestre.connect(limitador).connect(ctx.destination);
+
+    osc.start(); lfo.start(); ruido.start(); tremor.start();
+    return { ctx, osc, brilho1, brilho2, nota, ar, vibrato, mestre };
+  }
+
+  function ligarSom() {
+    if (!som) som = criarSom();
+    if (som && som.ctx.state !== 'running') som.ctx.resume().catch(() => {});
+  }
+
+  function frequencia() {
+    const cents = (estado.forca - 0.5) * 8;
+    return FUNDAMENTAL[estado.tubo] * NOTAS[estado.nota].n * Math.pow(2, cents / 1200);
+  }
+
+  function atualizarSom(agora) {
+    if (!som) return;
+    const t = som.ctx.currentTime, f = frequencia(), p = estado.forca;
+    const ir = (param, valor, tau) => param.setTargetAtTime(valor, t, tau);
+    ir(som.osc.frequency, f, 0.008);
+    ir(som.brilho1.frequency, limitar(f * (1.3 + 8.5 * Math.pow(p, 1.4)), 200, 9000), 0.025);
+    ir(som.brilho2.frequency, limitar(f * (2.5 + 13 * Math.pow(p, 1.4)), 300, 12000), 0.025);
+    ir(som.nota.gain, estado.soando ? 0.06 + 0.6 * p : 0, estado.soando ? 0.012 : 0.03);
+    ir(som.ar.gain, estado.soando ? 0.004 + 0.008 * p : 0, 0.02);
+    const longa = estado.soando && agora - estado.inicio > 700;
+    ir(som.vibrato.gain, longa ? 7 : 0, longa ? 0.35 : 0.03);
+    ir(som.mestre.gain, estado.volume * estado.volume, 0.02);
+  }
+
+  // Ataque da língua: a nota começa um pouco baixa e encaixa.
+  function ataque() {
+    if (!som) return;
+    const t = som.ctx.currentTime, d = som.osc.detune, f = som.osc.frequency;
+    d.cancelScheduledValues(t);
+    d.setValueAtTime(-60, t);
+    d.setTargetAtTime(0, t, 0.018);
+    f.cancelScheduledValues(t);
+    f.setValueAtTime(frequencia(), t);
+  }
+
+  /* ---------- Força ---------- */
+  let ultimo = performance.now();
+  function simular() {
+    const agora = performance.now(), dt = limitar((agora - ultimo) / 1000, 0, 0.25);
+    ultimo = agora;
+    estado.forca = limitar(estado.forca + dt * (estado.soando ? GANHO_POR_SEGUNDO : -QUEDA_POR_SEGUNDO), 0, 1);
+    atualizarSom(agora);
+  }
+
+  /* ---------- Notas apertadas ----------
+     A corneta toca uma nota por vez: vale a última tecla apertada.
+     Ao soltá-la, volta para a anterior se ela ainda estiver segura. */
+  const apertadas = []; // { origem, nota }
+
+  function apertar(origem, nota) {
+    if (apertadas.some(a => a.origem === origem)) return;
+    ligarSom();
+    simular();
+    apertadas.push({ origem, nota });
+    decidir();
+  }
+  function soltar(origem) {
+    const i = apertadas.findIndex(a => a.origem === origem);
+    if (i < 0) return;
+    simular();
+    apertadas.splice(i, 1);
+    decidir();
+  }
+  // Dedo que desliza de uma tecla para outra: liga as notas sem parar o som.
+  function deslizar(origem, nota) {
+    const a = apertadas.find(x => x.origem === origem);
+    if (!a || a.nota === nota) return;
+    simular();
+    a.nota = nota;
+    decidir();
+  }
+  function soltarTudo() {
+    simular();
+    apertadas.length = 0;
+    decidir();
+  }
+
+  function decidir() {
+    const agora = performance.now(), atual = apertadas[apertadas.length - 1];
+    if (!atual) {
+      estado.soando = false;
+    } else if (!estado.soando) {
+      estado.nota = atual.nota;
+      estado.soando = true;
+      estado.forca = FORCA_INICIAL;
+      estado.inicio = agora;
+      ataque();
+    } else if (estado.nota !== atual.nota) {
+      estado.nota = atual.nota; // ligado: mantém a força que já tinha
+      estado.inicio = agora;
+    }
+    atualizarSom(agora);
+    teclas.forEach((b, i) => b.classList.toggle('apertada', apertadas.some(a => a.nota === i)));
+  }
+
+  /* ---------- Montagem da pauta e das teclas ---------- */
+  const pauta = $('pauta');
+  const novo = (tag, classe, pai) => {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    pai.appendChild(e);
+    return e;
+  };
+  const altura = grau => `calc(var(--g) * ${grau + 1.5})`;
+  for (const g of [2, 4, 6, 8, 10]) novo('div', 'linha', pauta).style.bottom = altura(g);
+  const casas = NOTAS.map(n => {
+    const c = novo('div', 'casa', pauta);
+    const linhas = n.grau === 0 ? [0] : [12, 14].filter(g => g <= n.grau);
+    for (const g of linhas) novo('i', 'suplementar', c).style.bottom = altura(g);
+    novo('i', 'cabeca', c).style.bottom = altura(n.grau);
+    return c;
+  });
+  const teclas = NOTAS.map((n, i) => {
+    const b = novo('button', 'tecla', $('teclas'));
+    b.type = 'button';
+    b.tabIndex = -1; // no teclado, as letras já tocam
+    b.dataset.nota = i;
+    b.setAttribute('aria-label', `${n.nome}, tecla ${n.tecla}`);
+    novo('div', 'forca', b);
+    novo('b', '', b).textContent = n.tecla;
+    novo('span', '', b).textContent = n.nome;
+    return b;
+  });
+  const barras = teclas.map(b => b.querySelector('.forca'));
+
+  /* ---------- Desenho ---------- */
+  const arEl = $('ar'), tamanhoTubo = arEl.getTotalLength();
+  const ondas = [...$('ondas').children];
+  const semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const memo = {};
+  const texto = (id, v) => { if (memo[id] !== v) { memo[id] = v; $(id).textContent = v; } };
+
+  function nomeReal(hz) {
+    return NOMES_REAIS[Math.round(69 + 12 * Math.log2(hz / 440)) % 12];
+  }
+
+  function desenhar(agora) {
+    const { forca, nota, soando } = estado, dados = NOTAS[nota];
+    if (memo.nota !== nota) {
+      memo.nota = nota;
+      const trecho = tamanhoTubo / dados.n;
+      arEl.setAttribute('stroke-dasharray', `${trecho * 0.6} ${trecho * 0.4}`);
+      arEl.setAttribute('stroke-dashoffset', -trecho * 0.2);
+    }
+    barras.forEach((b, i) => { b.style.transform = `scaleY(${i === nota ? forca : 0})`; });
+    casas.forEach((c, i) => c.classList.toggle('tocando', soando && i === nota));
+
+    texto('nome', dados.nome);
+    $('nome').classList.toggle('soando', soando);
+    const hz = FUNDAMENTAL[estado.tubo] * dados.n;
+    texto('estado', soando
+      ? `Força ${Math.round(forca * 100)}%, som real ${nomeReal(hz)} (${Math.round(hz)} Hz)`
+      : 'Segure uma tecla: A S D F G H J');
+
+    arEl.style.opacity = soando ? 0.35 + 0.55 * forca : 0;
+    ondas.forEach((o, k) => {
+      const pulso = semMovimento.matches ? 1 : 0.65 + 0.35 * Math.sin(agora / 70 - k * 1.4);
+      o.style.opacity = soando ? limitar(forca * 3 - k * 0.75, 0, 1) * pulso : 0;
+    });
+    const treme = soando && !semMovimento.matches ? Math.sin(agora / 14) * forca * 0.9 : 0;
+    $('corpo').setAttribute('transform', `translate(0 ${treme.toFixed(2)})`);
+  }
+
+  function quadro(agora) { simular(); desenhar(agora); requestAnimationFrame(quadro); }
+
+  /* ---------- Teclado ---------- */
+  const NOTA_DA_TECLA = {};
+  NOTAS.forEach((n, i) => { NOTA_DA_TECLA['Key' + n.tecla] = i; });
+
+  window.addEventListener('keydown', e => {
+    const nota = NOTA_DA_TECLA[e.code];
+    if (nota === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (!e.repeat) apertar(e.code, nota);
+  });
+  window.addEventListener('keyup', e => soltar(e.code));
+  window.addEventListener('blur', soltarTudo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) soltarTudo(); });
+
+  /* ---------- Mouse e toque ---------- */
+  const area = $('teclas');
+  const notaEm = (x, y) => {
+    const el = document.elementFromPoint(x, y), b = el && el.closest('.tecla');
+    return b ? Number(b.dataset.nota) : -1;
+  };
+  area.addEventListener('pointerdown', e => {
+    const nota = notaEm(e.clientX, e.clientY);
+    if (e.button !== 0 || nota < 0) return;
+    e.preventDefault();
+    area.setPointerCapture(e.pointerId);
+    apertar('toque' + e.pointerId, nota);
+  });
+  area.addEventListener('pointermove', e => {
+    const nota = notaEm(e.clientX, e.clientY);
+    if (nota >= 0) deslizar('toque' + e.pointerId, nota);
+  });
+  for (const tipo of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    area.addEventListener(tipo, e => {
+      if (tipo === 'pointerup') ligarSom(); // em alguns celulares o som só libera ao soltar o dedo
+      soltar('toque' + e.pointerId);
+    });
+  area.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ---------- Ajustes ---------- */
+  function lerAjustes() {
+    estado.tubo = document.querySelector('input[name=afinacao]:checked').value;
+    estado.volume = $('volume').value / 100;
+  }
+  document.querySelector('header').addEventListener('input', lerAjustes);
+  lerAjustes();
+
+  requestAnimationFrame(quadro);
+})();
+</script>
+</body>
+</html>
